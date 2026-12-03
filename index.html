@@ -146,6 +146,21 @@ h3{font-size:15px;margin:0 0 8px;font-weight:700}
 .toolbar input,.toolbar select{font:inherit;font-size:14px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
 .toolbar input{flex:1 1 240px;min-width:0}
 .toolbar .count{font-size:13px;color:var(--muted);margin-left:auto}
+.gfilters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 18px 10px}
+.gfilters input,.gfilters select{font:inherit;font-size:13px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 10px;max-width:190px}
+.gfilters input{flex:1 1 200px;max-width:none;min-width:0}
+.gfilters .gcount{font-size:13px;color:var(--muted);margin-left:auto}
+.data thead tr.cf th{background:var(--surface);padding:6px 8px;font-weight:400;position:static}
+.data thead tr.cf input,.data thead tr.cf select{width:100%;min-width:70px;font:inherit;font-size:12px;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:6px;padding:5px 6px}
+.xfbtn{all:unset;cursor:pointer;margin-left:6px;font-size:10px;line-height:1;padding:3px 4px;border-radius:4px;color:var(--muted);border:1px solid transparent}
+.xfbtn:hover{background:#fff;border-color:var(--line)}
+.xfbtn.on{background:var(--brand);color:#fff}
+.xfpop{position:fixed;z-index:100;width:240px;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.25);padding:10px;font-size:13px;font-weight:400}
+.xfpop input.xfq{width:100%;font:inherit;font-size:13px;border:1px solid var(--line);border-radius:6px;padding:6px 8px;margin-bottom:8px;box-sizing:border-box}
+.xfpop label{display:flex;gap:8px;align-items:center;padding:3px 2px;cursor:pointer;white-space:normal}
+.xfpop .xfl{max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:4px 6px;margin:6px 0 8px}
+.xfpop .xfb{display:flex;gap:8px;justify-content:flex-end}
+.gfilters .gclear{font-size:13px;padding:6px 10px}
 .tbl-wrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:12px}
 .modal{position:fixed;inset:0;background:rgba(10,16,24,.55);display:flex;align-items:center;justify-content:center;padding:20px;z-index:50}
 .modal[hidden]{display:none}
@@ -257,8 +272,10 @@ td.nowrap{white-space:nowrap}
 
   <section class="panel" style="margin-bottom:16px">
     <div class="section-h"><h2>Oldest open requests</h2><span class="hint" id="oldestNote"></span>
+      <button class="btn ghost" type="button" id="clrOld" hidden>Clear filters</button>
+      <button class="btn ghost" type="button" id="cpOld">Copy link to this view</button>
       <button class="btn ghost export-ui" type="button" id="exOld"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>Export oldest open</span></button></div>
-    <div class="tbl-wrap"><table class="data" id="oldest" style="min-width:860px"></table></div>
+    <div class="tbl-wrap" style="max-height:520px;overflow:auto"><table class="data" id="oldest" style="min-width:860px"></table></div>
   </section>
 
   <section class="panel" style="margin-bottom:16px">
@@ -304,6 +321,8 @@ td.nowrap{white-space:nowrap}
     <select id="fStatus" aria-label="Filter by status"><option value="">All statuses</option></select>
     <select id="fGroup" aria-label="Filter by support group"><option value="">All support groups</option></select>
     <span class="count" id="count"></span>
+    <button class="btn ghost" type="button" id="clrList" hidden>Clear filters</button>
+    <button class="btn ghost" type="button" id="cpList">Copy link to this view</button>
     <button class="btn export-ui" type="button" id="exDetail"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span>Export to Excel</span></button>
   </div>
   <div class="tbl-wrap">
@@ -323,6 +342,7 @@ td.nowrap{white-space:nowrap}
 <div class="modal" id="gModal" hidden role="dialog" aria-modal="true" aria-labelledby="gTitle"><div class="mbox">
   <div class="mhead"><h2 id="gTitle"></h2><span class="hint" id="gSub"></span>
     <button class="btn export-ui" type="button" id="gExport">Export to Excel</button><button class="btn ghost" type="button" id="gClose">Close</button></div>
+  <div class="gfilters" id="gFilters"></div>
   <div class="tbl-wrap"><table class="data" id="gTable" style="min-width:980px"></table></div>
 </div></div>
 
@@ -367,7 +387,7 @@ const fileRange = ws => `${MON[+ws.slice(5,7)-1]}-${+ws.slice(8,10)}-to-${MON[+a
 
 /* ---------- STATE ---------- */
 let CUR=DATA, R=[], agencies=[], months=[], minD="", maxD="", endD="", fullMonths=1, weeks=[];
-const S={ag:null,scope:"all",q:"",type:"",status:"",grp:"",sort:"date",dir:-1,page:0,size:25,week:null};
+const S={cf:{},ag:null,scope:"all",q:"",type:"",status:"",grp:"",sort:"date",dir:-1,page:0,size:25,week:null};
 
 function setData(data){
   CUR=data;
@@ -523,13 +543,24 @@ function renderBacklog(){
   $("backlog").querySelectorAll("tr.clk").forEach(tr=>{const f=()=>go(tr.dataset.ag,"all"); tr.addEventListener("click",f); tr.addEventListener("keydown",e=>{if(e.key==="Enter")f();});});
   $("backlogNote").textContent=`Columns group every open request by the week it was opened, counted back from ${weekTag(ws)} (${shortRange(ws)}). Week numbers are ISO weeks. ${anyYr?fmt(T(r=>r.yr))+" of the "+fmt(T(r=>r.tot))+" open requests are more than a year old. ":""}Agencies with no open requests are shown with zeros.`+(anyPost?` The “Opened ${dayLabel(we)} – today” column covers requests created after the selected week; the extract itself runs through ${niceDate(endD)}.`:"");
 
-  const old=open.slice().sort((a,b)=>a.date<b.date?-1:1).slice(0,12);
-  $("oldestNote").textContent=`Oldest first, as of ${niceDate(endD)}. Days open are business days, as reported by Service Manager.`;
-  $("oldest").innerHTML=`<thead><tr><th>ID</th><th>Created</th><th>Days open</th><th>Agency</th><th>Title</th><th>Category</th><th>Status</th><th>Assigned to</th><th>Support group</th></tr></thead><tbody>`+
-    old.map(r=>`<tr><td><a href="${r.url}" target="_blank" rel="noopener">${esc(r.id)}</a></td><td class="nowrap">${niceDate(r.date)}</td>
-      <td class="nowrap"><b>${fmt(ageDays(r))}</b> days</td><td class="nowrap">${esc((agencies.find(a=>a.k===r.ag)||{code:r.ag}).code)}</td>
+  OLD.all=open.slice().sort((x,y)=>x.date<y.date?-1:1); OLD.cf=URLF.old||{}; URLF.old=null; OLD.sg=OLD.all.some(r=>r.grp);
+  OLD.cols=[["id","ID"],["date","Created"],["age","Days open"],["ag","Agency"],["title","Title"],["cls","Category"],["status","Status"],["asg","Assigned to"]].concat(OLD.sg?[["grp","Support group"]]:[]);
+  $("oldest").innerHTML=`<thead><tr>${OLD.cols.map(c=>`<th style="cursor:default">${c[1]}${xfBtn(c[0])}</th>`).join("")}</tr></thead><tbody></tbody>`;
+  $("oldest").querySelectorAll(".xfbtn").forEach(b=>b.addEventListener("click",e=>{ e.stopPropagation(); const k=b.dataset.xf;
+    xfOpen(b,{values:()=>[...new Set(OLD.all.map(r=>gVal(r,k)))].sort((x,y)=>k==="age"?Number(x)-Number(y):k==="date"?(x<y?1:-1):String(x).localeCompare(String(y))),
+      get:()=>OLD.cf[k]||null, set:st=>{ if(st) OLD.cf[k]=st; else delete OLD.cf[k]; renderOld(); syncURL(); }}); }));
+  renderOld(); syncURL();
+}
+const OLD={all:[],cf:{},sg:false,cols:[]};
+function renderOld(){
+  const keys=Object.keys(OLD.cf), rows=OLD.all.filter(r=>keys.every(k=>OLD.cf[k].has(gVal(r,k))));
+  const code=k=>(agencies.find(a=>a.k===k)||{code:k}).code;
+  $("oldest").querySelectorAll(".xfbtn").forEach(b=>b.classList.toggle("on",!!OLD.cf[b.dataset.xf]));
+  $("oldestNote").textContent=`All open requests, oldest first, as of ${niceDate(endD)}. `+(rows.length!==OLD.all.length?`Showing ${fmt(rows.length)} of ${fmt(OLD.all.length)}. `:`${fmt(rows.length)} requests. `)+`Days open are business days, as reported by Service Manager.`;
+  $("oldest").tBodies[0].innerHTML=rows.length?rows.map(r=>`<tr><td><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.id)}</a></td><td class="nowrap">${niceDate(r.date)}</td>
+      <td class="nowrap"><b>${fmt(ageDays(r))}</b> days</td><td class="nowrap">${esc(code(r.ag))}</td>
       <td class="title"><div title="${esc(r.title)}">${esc(r.title||"(no title)")}</div></td><td>${esc(r.cls)}</td>
-      <td><span class="pill open">${esc(r.status)}</span></td><td>${esc(r.asg)}</td><td>${esc(r.grp)}</td></tr>`).join("")+`</tbody>`;
+      <td><span class="pill open">${esc(r.status)}</span></td><td>${esc(r.asg)}</td>${OLD.sg?`<td>${esc(r.grp)}</td>`:""}</tr>`).join(""):`<tr><td colspan="${OLD.cols.length}" style="text-align:center;color:var(--muted);padding:24px">No requests match these filters.</td></tr>`;
 }
 let PENDG=null;
 function goGroup(ag,g){ PENDG=g; const h=`#agency/${encodeURIComponent(ag)}/all`; if(location.hash===h) route(); else location.hash=h; }
@@ -538,15 +569,83 @@ function groupRows(){
   open.forEach(r=>{const g=r.grp||"(none)"; (m[g]=m[g]||[]).push(r);});
   return Object.entries(m).map(([g,rows])=>({g,rows,tot:rows.length,old:Math.max(...rows.map(r=>r.age))})).sort((a,b)=>b.tot-a.tot||a.g.localeCompare(b.g));
 }
+/* ---------- shareable filter state (kept in the page link) ---------- */
+function encF(cf){ const o={}; Object.keys(cf).forEach(k=>o[k]=[...cf[k]]); return Object.keys(o).length?btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""):""; }
+function decF(t){ try{ const o=JSON.parse(decodeURIComponent(escape(atob(t.replace(/-/g,"+").replace(/_/g,"/"))))), cf={}; Object.keys(o).forEach(k=>cf[k]=new Set(o[k])); return cf; }catch(e){ return {}; } }
+const URLP=(()=>{ try{ return new URLSearchParams(location.search); }catch(e){ return new URLSearchParams(); } })();
+let URLF={old:URLP.get("old")?decF(URLP.get("old")):null, lst:URLP.get("lst")?decF(URLP.get("lst")):null};
+function syncURL(){
+  try{
+    const u=new URL(location.href), onList=/^#agency/.test(location.hash);
+    const o=encF(OLD.cf), l=onList?encF(S.cf):"";
+    o?u.searchParams.set("old",o):u.searchParams.delete("old");
+    l?u.searchParams.set("lst",l):u.searchParams.delete("lst");
+    history.replaceState(null,"",u.toString());
+  }catch(e){}
+  if($("clrOld")) $("clrOld").hidden=!Object.keys(OLD.cf).length;
+  if($("clrList")) $("clrList").hidden=!Object.keys(S.cf).length;
+}
+function copyLink(){
+  syncURL(); const t=location.href;
+  const ok=()=>toast("Link copied. Anyone who opens it sees this filtered view and can clear the filters.");
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok,()=>window.prompt("Copy this link",t));
+  else window.prompt("Copy this link",t);
+}
+/* ---------- Excel-style column filters ---------- */
+function xfClose(){ const o=document.getElementById("xfpop"); if(o) o.remove(); }
+function xfOpen(btn,o){
+  xfClose();
+  const vals=o.values(), cur=o.get(), chk=new Set(cur||vals);
+  const pop=document.createElement("div"); pop.id="xfpop"; pop.className="xfpop";
+  pop.innerHTML=`<input type="search" class="xfq" placeholder="Search"><label><input type="checkbox" class="xfa"> <b>(Select all)</b></label><div class="xfl"></div><div class="xfb"><button type="button" class="btn ghost xfc">Cancel</button><button type="button" class="btn xfo">OK</button></div>`;
+  document.body.appendChild(pop);
+  const list=pop.querySelector(".xfl"), q=pop.querySelector(".xfq"), all=pop.querySelector(".xfa");
+  const vis=()=>vals.filter(v=>String(v||"(Blank)").toLowerCase().includes(q.value.trim().toLowerCase()));
+  const draw=()=>{ const v=vis(); list.innerHTML=v.map((x,i)=>`<label><input type="checkbox" data-i="${i}" ${chk.has(x)?"checked":""}> <span>${esc(x||"(Blank)")}</span></label>`).join("")||`<div style="color:var(--muted);padding:6px">No matches</div>`;
+    all.checked=v.length>0&&v.every(x=>chk.has(x)); list.querySelectorAll("input").forEach(c=>c.addEventListener("change",()=>{ const x=v[Number(c.dataset.i)]; c.checked?chk.add(x):chk.delete(x); all.checked=v.every(y=>chk.has(y)); })); };
+  q.addEventListener("input",draw);
+  all.addEventListener("change",()=>{ vis().forEach(x=>all.checked?chk.add(x):chk.delete(x)); draw(); });
+  pop.querySelector(".xfc").addEventListener("click",xfClose);
+  pop.querySelector(".xfo").addEventListener("click",()=>{ const full=vals.every(x=>chk.has(x)); xfClose(); o.set(full?null:new Set(chk)); });
+  draw();
+  const r=btn.getBoundingClientRect(); pop.style.left=Math.max(8,Math.min(r.left,innerWidth-252))+"px";
+  pop.style.top=Math.min(r.bottom+4,innerHeight-pop.offsetHeight-8)+"px"; q.focus({preventScroll:true}); window.__xfT=Date.now();
+}
+document.addEventListener("mousedown",e=>{ const p=document.getElementById("xfpop"); if(p&&!p.contains(e.target)&&!e.target.closest(".xfbtn")) xfClose(); },true);
+document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&document.getElementById("xfpop")){ xfClose(); e.stopImmediatePropagation(); } },true);
+window.addEventListener("scroll",e=>{ const p=document.getElementById("xfpop"); if(p&&!p.contains(e.target)&&Date.now()-(window.__xfT||0)>500) xfClose(); },true);
+const xfBtn=k=>`<button type="button" class="xfbtn" data-xf="${k}" aria-label="Filter column" title="Filter">\u25BE</button>`;
+
 let GCTX=null;
 function groupTickets(g){ return R.filter(r=>r.open&&(g===null||(r.grp||"(none)")===g)).sort((a,b)=>a.date<b.date?-1:1); }
 function openTickets(ctx){
-  GCTX=ctx; const rows=ctx.rows, code=k=>(agencies.find(a=>a.k===k)||{code:k}).code, sg=ctx.showGrp&&rows.some(r=>r.grp);
+  ctx.all=ctx.rows.slice(); ctx.cf={}; GCTX=ctx;
+  const sg=ctx.showGrp&&ctx.all.some(r=>r.grp);
+  ctx.sg=sg;
+  ctx.cols=[["id","ID"],["date","Created"],["age","Days open"],["ag","Agency"]].concat(sg?[["grp","Support group"]]:[],[["title","Title"],["cls","Category"],["status","Status"],["asg","Assigned to"]]);
+  $("gTable").innerHTML=`<thead><tr>${ctx.cols.map(c=>`<th style="cursor:default">${c[1]}${xfBtn(c[0])}</th>`).join("")}</tr></thead><tbody></tbody>`;
+  $("gTable").querySelectorAll(".xfbtn").forEach(b=>b.addEventListener("click",e=>{ e.stopPropagation(); const k=b.dataset.xf;
+    xfOpen(b,{values:()=>[...new Set(ctx.all.map(r=>gVal(r,k)))].sort((x,y)=>k==="age"?Number(x)-Number(y):k==="date"?(x<y?1:-1):String(x).localeCompare(String(y))),
+      get:()=>ctx.cf[k]||null, set:st=>{ if(st) ctx.cf[k]=st; else delete ctx.cf[k]; renderG(); }}); }));
+  $("gFilters").innerHTML=`<button class="btn ghost gclear" type="button" id="gClear">Clear filters</button><span class="gcount" id="gCount"></span>`;
+  $("gClear").addEventListener("click",()=>{ ctx.cf={}; renderG(); });
   $("gTitle").textContent=ctx.title;
-  $("gSub").textContent=ctx.sub||`${fmt(rows.length)} open requests, oldest first. Days open are business days.`;
-  $("gTable").innerHTML=`<thead><tr><th>ID</th><th>Created</th><th>Days open</th><th>Agency</th>${sg?"<th>Support group</th>":""}<th>Title</th><th>Category</th><th>Status</th><th>Assigned to</th></tr></thead><tbody>`+
-    rows.map(r=>`<tr><td><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.id)}</a></td><td class="nowrap">${niceDate(r.date)}</td><td class="nowrap"><b>${fmt(r.age)}</b> days</td><td>${esc(code(r.ag))}</td>${sg?`<td>${esc(r.grp||"(none)")}</td>`:""}<td class="title"><div title="${esc(r.title)}">${esc(r.title||"(no title)")}</div></td><td>${esc(r.cls)}</td><td><span class="pill open">${esc(r.status)}</span></td><td>${esc(r.asg)}</td></tr>`).join("")+`</tbody>`;
+  renderG();
   $("gModal").hidden=false; document.body.style.overflow="hidden"; $("gClose").focus();
+}
+function gVal(r,k){
+  const code=x=>(agencies.find(a=>a.k===x)||{code:x}).code;
+  return k==="ag"?code(r.ag):k==="grp"?(r.grp||"(none)"):k==="date"?niceDate(r.date):k==="age"?String(r.age):String(r[k]==null?"":r[k]);
+}
+function renderG(){
+  const ctx=GCTX, code=k=>(agencies.find(a=>a.k===k)||{code:k}).code, sg=ctx.sg;
+  const keys=Object.keys(ctx.cf);
+  const rows=ctx.all.filter(r=>keys.every(k=>ctx.cf[k].has(gVal(r,k))));
+  ctx.rows=rows;
+  $("gTable").querySelectorAll(".xfbtn").forEach(b=>b.classList.toggle("on",!!ctx.cf[b.dataset.xf]));
+  $("gSub").textContent=ctx.sub||`${fmt(ctx.all.length)} open requests, oldest first. Days open are business days.`;
+  $("gCount").textContent=rows.length!==ctx.all.length?`Showing ${fmt(rows.length)} of ${fmt(ctx.all.length)}`:`${fmt(rows.length)} requests`;
+  $("gTable").tBodies[0].innerHTML=rows.length?rows.map(r=>`<tr><td><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.id)}</a></td><td class="nowrap">${niceDate(r.date)}</td><td class="nowrap"><b>${fmt(r.age)}</b> days</td><td>${esc(code(r.ag))}</td>${sg?`<td>${esc(r.grp||"(none)")}</td>`:""}<td class="title"><div title="${esc(r.title)}">${esc(r.title||"(no title)")}</div></td><td>${esc(r.cls)}</td><td><span class="pill open">${esc(r.status)}</span></td><td>${esc(r.asg)}</td></tr>`).join(""):`<tr><td colspan="${sg?9:8}" style="text-align:center;color:var(--muted);padding:24px">No requests match these filters.</td></tr>`;
 }
 function showGroup(g){
   const rows=groupTickets(g), nm=g===null?"All-Support-Groups":g.replace(/[^A-Za-z0-9]+/g,"-").replace(/^-|-$/g,"");
@@ -662,6 +761,7 @@ function openDetail(ag,scope,keepScroll){
    $("ageNote").textContent = op.length
      ? `Oldest request here: ${fmt(op[op.length-1])} days open. Days open counts business days, as reported by Service Manager. Closed requests are no longer in the extract, so resolution time can't be reported.`
      : "Nothing is open in this view.";}
+  S.cf=URLF.lst||{}; URLF.lst=null;
   fillSelect("fType",[...new Set(base.map(r=>r.type))].sort(),S.type,"All types");
   fillSelect("fStatus",[...new Set(base.map(r=>r.status))].sort(),S.status,"All statuses");
   fillSelect("fGroup",[...new Set(base.map(r=>r.grp).filter(Boolean))].sort(),S.grp,"All support groups");
@@ -687,9 +787,10 @@ function markCards(){
 function fillSelect(id,vals,cur,all){
   if(!vals.includes(cur)){cur=""; if(id==="fType")S.type=""; else if(id==="fGroup")S.grp=""; else S.status="";}
   $(id).innerHTML=`<option value="">${all}</option>`+vals.map(v=>`<option${v===cur?" selected":""}>${esc(v)}</option>`).join(""); }
+function mVal(r,k){ return k==="date"?niceDate(r.date):k==="age"?String(r.age):k==="aff"?r.aff.replace(/\s*\([^)]*\)\s*$/,""):k==="pri"?"P"+r.pri:String(r[k]==null?"":r[k]); }
 function currentRows(){
   const q=S.q.trim().toLowerCase(), k=S.sort, d=S.dir;
-  return scopeRows().filter(r=>(!q||r.hay.includes(q))&&(!S.type||r.type===S.type)&&(!S.grp||r.grp===S.grp)&&(!S.status|| (S.status==="__OPEN__"?r.open:r.status===S.status)))
+  return scopeRows().filter(r=>(!q||r.hay.includes(q))&&(!S.type||r.type===S.type)&&(!S.grp||r.grp===S.grp)&&(!S.status|| (S.status==="__OPEN__"?r.open:r.status===S.status))&&Object.keys(S.cf).every(k=>S.cf[k].has(mVal(r,k))))
     .sort((a,b)=>{const x=a[k],y=b[k]; return (x<y?-1:x>y?1:0)*d || (a.date<b.date?1:-1);});
 }
 function renderTable(){
@@ -711,6 +812,8 @@ function renderTable(){
   $("exDetail").lastChild.textContent=`Export ${fmt(rows.length)} to Excel`;
   $("pinfo").textContent=rows.length?`Showing ${fmt(S.page*S.size+1)}–${fmt(S.page*S.size+slice.length)} of ${fmt(rows.length)}`:"";
   $("prev").disabled=S.page===0; $("next").disabled=S.page>=pages-1;
+  syncURL();
+  document.querySelectorAll("table.data th[data-k] .xfbtn").forEach(b=>b.classList.toggle("on",!!S.cf[b.dataset.xf]));
   document.querySelectorAll("table.data th").forEach(th=>th.setAttribute("aria-sort",th.dataset.k===k?(d>0?"ascending":"descending"):"none"));
 }
 
@@ -1043,6 +1146,10 @@ $("fGroup").addEventListener("change",e=>{S.grp=e.target.value;S.page=0;markCard
 $("fStatus").addEventListener("change",e=>{S.status=e.target.value;S.page=0;markCards();renderTable();});
 $("prev").addEventListener("click",()=>{S.page--;renderTable();});
 $("next").addEventListener("click",()=>{S.page++;renderTable();});
+document.querySelectorAll("table.data th[data-k]").forEach(th=>{ th.insertAdjacentHTML("beforeend",xfBtn(th.dataset.k));
+  th.querySelector(".xfbtn").addEventListener("click",e=>{ e.stopPropagation(); const k=th.dataset.k, b=e.currentTarget;
+    xfOpen(b,{values:()=>[...new Set(scopeRows().map(r=>mVal(r,k)))].sort((x,y)=>k==="age"?Number(x)-Number(y):k==="date"?(x<y?1:-1):String(x).localeCompare(String(y))),
+      get:()=>S.cf[k]||null, set:st=>{ if(st) S.cf[k]=st; else delete S.cf[k]; S.page=0; renderTable(); syncURL(); }}); }); });
 document.querySelectorAll("table.data th").forEach(th=>th.addEventListener("click",()=>{
   if(S.sort===th.dataset.k)S.dir*=-1; else {S.sort=th.dataset.k;S.dir=(th.dataset.k==="date")?-1:(th.dataset.k==="age")?-1:1;} S.page=0; renderTable();}));
 document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&!$("detail").hidden) location.hash=""; });
@@ -1079,6 +1186,10 @@ $("exGroup").addEventListener("click",e=>withBusy(e.currentTarget,()=>{
       body:gr.map(x=>[x.g,...agencies.map(a=>x.rows.filter(r=>r.ag===a.k).length),x.tot,x.old]),
       total:["All support groups",...agencies.map(a=>rows.filter(r=>r.ag===a.k).length),rows.length,Math.max(...rows.map(r=>ageDays(r)))]}]};
   return exportRows(rows,`Agency-Requests_By-Support-Group_as-of-${endD}`,spec,false);}));
+$("cpOld").addEventListener("click",copyLink); $("cpList").addEventListener("click",copyLink);
+$("clrOld").addEventListener("click",()=>{OLD.cf={}; renderOld(); syncURL();});
+$("clrList").addEventListener("click",()=>{S.cf={}; S.page=0; renderTable();});
+window.addEventListener("hashchange",()=>setTimeout(syncURL,0));
 $("exOld").addEventListener("click",e=>withBusy(e.currentTarget,()=>{
   const rows=R.filter(r=>r.open).sort((a,b)=>a.date<b.date?-1:1);
   const band=[[0,10],[11,30],[31,90],[91,1e9]], lab=["0-10 days","11-30 days","31-90 days","Over 90 days"];
